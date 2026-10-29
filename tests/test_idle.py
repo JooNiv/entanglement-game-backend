@@ -3,9 +3,7 @@ import asyncio
 import pytest
 
 import src.backend as backend_module
-import src.config as config
-import src.state as state
-import src.vlq_session as vlq_session
+from src import config, state, vlq_session
 from src.routes.device import toggle_pause
 from src.workers.idle import check_idle
 
@@ -87,7 +85,9 @@ def test_resume_and_mode_change_reset_the_timer(idle):
 def test_submission_resets_the_timer(idle, monkeypatch):
     from src.routes.submit import submit
 
-    monkeypatch.setattr("src.routes.submit.vlq_manager", vlq_session.VLQSessionManager())
+    monkeypatch.setattr(
+        "src.routes.submit.vlq_manager", vlq_session.VLQSessionManager()
+    )
     backend_module.set_device("simulator")
     state.last_activity = 0
     asyncio.run(submit({"username": "u", "q1": 1, "q2": 2}))

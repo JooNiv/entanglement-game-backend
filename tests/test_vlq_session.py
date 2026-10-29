@@ -9,8 +9,7 @@ from fastapi import HTTPException
 from py4lexis.core.exceptions import Py4LexisAuthException
 
 import src.backend as backend_module
-import src.config as config
-import src.vlq_session as vlq_session
+from src import config, vlq_session
 from src.routes.submit import submit
 
 
@@ -118,7 +117,9 @@ def test_second_start_while_awaiting_is_rejected(manager):
 
 
 def test_login_timeout_marks_failed(manager):
-    FakeSession.fail_with = Py4LexisAuthException("Check if user is logged in: FAILED! (timeout)")
+    FakeSession.fail_with = Py4LexisAuthException(
+        "Check if user is logged in: FAILED! (timeout)"
+    )
 
     async def run():
         await manager.start("proj", "VLQ-FI")

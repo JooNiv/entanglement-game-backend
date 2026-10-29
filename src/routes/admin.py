@@ -1,12 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Header
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
 import secrets
 import time
-import src.state as state
-from src.config import ADMIN_USER, ADMIN_PASS
+
+from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
+
+from src import state
+from src.config import ADMIN_PASS, ADMIN_USER
 
 router = APIRouter(prefix="/admin")
 security = HTTPBasic()
+
 
 def verify_admin(credentials: HTTPBasicCredentials):
     correct_user = secrets.compare_digest(credentials.username, ADMIN_USER)
@@ -15,12 +18,14 @@ def verify_admin(credentials: HTTPBasicCredentials):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
     return True
 
+
 @router.post("/login")
 def admin_login(credentials: HTTPBasicCredentials = Depends(security)):
     verify_admin(credentials)
     token = secrets.token_hex(16)
     state.TOKENS[token] = time.time() + 3600 * 4  # expires in 4 hours
     return {"token": token}
+
 
 def require_token(x_token: str = Header(None)):
     if x_token is None:
@@ -30,6 +35,7 @@ def require_token(x_token: str = Header(None)):
     if state.TOKENS[x_token] < time.time():
         raise HTTPException(status_code=401, detail="Token expired")
     return True
+
 
 @router.post("/check_token")
 def check_token(_: bool = Depends(require_token)):

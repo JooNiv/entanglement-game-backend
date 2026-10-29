@@ -1,7 +1,9 @@
 from fastapi import APIRouter, WebSocket
-import src.state as state
+
+from src import state
 
 router = APIRouter()
+
 
 @router.websocket("/ws/{task_id}")
 async def ws_status(ws: WebSocket, task_id: str):
