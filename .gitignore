@@ -32,3 +32,6 @@ __pycache__/
 
 *.ipynb
 /.venv
+
+# Device layouts cached from LUMI
+/data
