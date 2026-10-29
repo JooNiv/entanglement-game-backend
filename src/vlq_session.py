@@ -17,12 +17,11 @@ import re
 import threading
 import time
 import webbrowser
-from typing import Optional
 
 import jwt
 
 import src.backend as backend_module
-import src.config as config
+from src import config
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +37,7 @@ class VLQSessionExpired(Exception):
     pass
 
 
-def _jwt_claims(token: Optional[str]) -> dict:
+def _jwt_claims(token: str | None) -> dict:
     if not token:
         return {}
     try:
@@ -80,7 +79,9 @@ def _build_backend_with_timeout(project: str, resource: str, token: str):
     thread.start()
     thread.join(timeout)
     if thread.is_alive():
-        raise TimeoutError(f"VLQ backend initialisation timed out after {timeout // 60} minutes")
+        raise TimeoutError(
+            f"VLQ backend initialisation timed out after {timeout // 60} minutes"
+        )
     if "error" in result:
         raise result["error"]
     return result["backend"]
@@ -96,10 +97,14 @@ class VLQSessionManager:
         self._url_event = threading.Event()
         self._generation = 0
         self._session = None  # active, logged-in LexisSession
-        self._backend_token = None  # access token the current VLQ backend was built with
+        self._backend_token = (
+            None  # access token the current VLQ backend was built with
+        )
         self._login_task = None
 
-        self.state = "idle"  # idle | awaiting_login | connecting | ready | failed | expired
+        self.state = (
+            "idle"  # idle | awaiting_login | connecting | ready | failed | expired
+        )
         self.project = config.LEXIS_PROJECT
         self.resource = config.LEXIS_RESOURCE
         self.login_url = None
@@ -113,7 +118,7 @@ class VLQSessionManager:
         self._expire_if_needed()
         return self.state == "ready"
 
-    def _session_expires_at(self) -> Optional[float]:
+    def _session_expires_at(self) -> float | None:
         exp = _jwt_claims(self._backend_token).get("exp")
         return exp - TOKEN_EXPIRY_MARGIN_SECONDS if exp else None
 
@@ -148,7 +153,9 @@ class VLQSessionManager:
             self.error = None
             self._url_event.clear()
 
-        self._login_task = asyncio.create_task(asyncio.to_thread(self._login_and_connect, gen, project, resource))
+        self._login_task = asyncio.create_task(
+            asyncio.to_thread(self._login_and_connect, gen, project, resource)
+        )
         await asyncio.to_thread(self._url_event.wait, URL_WAIT_SECONDS)
         return self.status()
 
@@ -183,7 +190,9 @@ class VLQSessionManager:
                 self.login_deadline = None
                 self.username = session.get_username()
 
-            logger.info(f"LEXIS login OK for {self.username}, connecting to VLQ backend ({project}/{resource})")
+            logger.info(
+                f"LEXIS login OK for {self.username}, connecting to VLQ backend ({project}/{resource})"
+            )
             token = session.get_access_token()
             qbackend = _build_backend_with_timeout(project, resource, token)
 
@@ -209,7 +218,9 @@ class VLQSessionManager:
         except Exception as exc:
             logger.exception(f"VLQ login failed: {exc}")
             if "timeout" in str(exc).lower() and self.state == "awaiting_login":
-                message = f"Login not completed within {LOGIN_TIMEOUT_SECONDS // 60} minutes"
+                message = (
+                    f"Login not completed within {LOGIN_TIMEOUT_SECONDS // 60} minutes"
+                )
             else:
                 message = str(exc) or type(exc).__name__
             with self._lock:
@@ -238,7 +249,9 @@ class VLQSessionManager:
             self._generation += 1
             self.state = "ready" if self._session is not None else "idle"
             # The cancelled attempt may have set its own username
-            self.username = self._session.get_username() if self._session is not None else None
+            self.username = (
+                self._session.get_username() if self._session is not None else None
+            )
             self.login_url = None
             self.login_deadline = None
             self.error = None
@@ -287,4 +300,6 @@ class _CaptureBrowser(webbrowser.BaseBrowser):
         return True
 
 
-webbrowser.register("lexis-capture", None, _CaptureBrowser("lexis-capture"), preferred=True)
+webbrowser.register(
+    "lexis-capture", None, _CaptureBrowser("lexis-capture"), preferred=True
+)
