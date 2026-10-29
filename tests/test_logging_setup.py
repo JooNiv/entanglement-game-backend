@@ -20,5 +20,10 @@ def test_app_entrypoint_imports_logging_setup():
     from pathlib import Path
 
     tree = ast.parse((Path(__file__).parents[1] / "src" / "main.py").read_text())
-    imported = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
+    imported = {
+        alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import)
+        for alias in node.names
+    }
     assert "src.logging_setup" in imported

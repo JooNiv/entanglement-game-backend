@@ -19,10 +19,24 @@ class FakeVLQ:
         backend_module.clear_vlq()
 
 
+class FakeLumi(FakeVLQ):
+    async def logout(self):
+        self.logged_out = True
+        self.state = "idle"
+        backend_module.clear_hpc()
+
+
 @pytest.fixture
-def idle(monkeypatch):
+def lumi(monkeypatch):
+    fake = FakeLumi("idle")
+    monkeypatch.setattr("src.workers.idle.lumi_manager", fake)
+    return fake
+
+
+@pytest.fixture
+def idle(monkeypatch, lumi):
     monkeypatch.setattr(config, "IDLE_PAUSE_SECONDS", 1200)
-    monkeypatch.setattr(config, "IDLE_END_VLQ_SECONDS", 3600)
+    monkeypatch.setattr(config, "IDLE_END_SESSION_SECONDS", 3600)
     vlq = FakeVLQ("ready")
     monkeypatch.setattr("src.workers.idle.vlq_manager", vlq)
     backend_module.init_backend()
@@ -64,6 +78,15 @@ def test_expired_vlq_session_is_also_ended(idle):
     asyncio.run(check_idle(start + 3600))
     assert vlq.logged_out
     assert config.DEVICE == "simulator"
+
+
+def test_ends_lumi_session_after_an_hour(idle, lumi):
+    vlq, start = idle
+    lumi.state = "ready"
+    asyncio.run(check_idle(start + 1200))
+    assert not lumi.logged_out
+    asyncio.run(check_idle(start + 3600))
+    assert lumi.logged_out
 
 
 def test_resume_and_mode_change_reset_the_timer(idle):
