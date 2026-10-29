@@ -11,7 +11,7 @@ from src import state
 from src.utils import remove_idle_qwires
 
 
-async def add_to_batch(task_id, username, q1, q2, transpiled):
+async def add_to_batch(task_id, username, q1, q2, qb1, qb2, transpiled):
     async with state.batch_lock:
         state.circuit_batch.append(
             {
@@ -19,6 +19,8 @@ async def add_to_batch(task_id, username, q1, q2, transpiled):
                 "username": username,
                 "q1": q1,
                 "q2": q2,
+                "qb1": qb1,
+                "qb2": qb2,
                 "transpiled": transpiled,
             }
         )
@@ -101,7 +103,9 @@ async def transpile_worker():
         task_id = task["task_id"]
 
         try:
-            transpiled = await transpile_circuit(**task)
+            transpiled = await transpile_circuit(
+                task_id, task.get("username"), task["q1"], task["q2"]
+            )
         except Exception:
             # Don't let one bad circuit kill the worker; report an empty result to the player
             state.pending_results[task_id] = {}
@@ -121,10 +125,14 @@ async def transpile_worker():
             state.transpile_queue.task_done()
             continue
 
-        q1 = task["q1"]
-        q2 = task["q2"]
-        username = task["username"]
-
         # Add the transpiled circuit to the batch for periodic execution
-        await add_to_batch(task_id, username, q1, q2, transpiled)
+        await add_to_batch(
+            task_id,
+            task.get("username"),
+            task["q1"],
+            task["q2"],
+            task["qb1"],
+            task["qb2"],
+            transpiled,
+        )
         state.transpile_queue.task_done()
