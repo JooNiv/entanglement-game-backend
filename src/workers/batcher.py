@@ -4,6 +4,8 @@ import logging
 import src.backend as backend_module
 from src import config, state
 from src.config import BATCH_INTERVAL_SECONDS, BATCH_MAX_CIRCUITS, MAX_LEADERBOARD_SIZE
+from src.lumi_session import LumiSessionExpired
+from src.lumi_session import manager as lumi_manager
 from src.vlq_session import VLQSessionExpired
 from src.vlq_session import manager as vlq_manager
 
@@ -20,6 +22,12 @@ async def batch_worker():
 
     while True:
         start = loop.time()
+
+        # While every job slot is busy, leave circuits queued so they go into one bigger
+        # job when a slot frees up, instead of many small jobs waiting for a slot
+        if semaphore.locked():
+            await asyncio.sleep(BATCH_INTERVAL_SECONDS)
+            continue
 
         # Grab and clear the full queue atomically
         async with state.batch_lock:
@@ -52,19 +60,19 @@ async def process_batch(batch, semaphore):
     """Run one sub-batch with a single backend.run call and dispatch its results."""
     async with semaphore:
         batch_size = len(batch)
-        is_vlq = config.DEVICE == "vlq"
+        device = config.DEVICE
+        is_vlq = device == "vlq"
+        is_hpc = device in backend_module.HPC_DEVICES
 
-        if is_vlq:
-            try:
-                await asyncio.to_thread(vlq_manager.check_session)
-            except VLQSessionExpired as e:
-                # Keep the circuits queued until the admin re-authenticates
-                logging.warning(
-                    f"VLQ session unavailable, re-queueing {batch_size} circuits: {e}"
-                )
-                async with state.batch_lock:
-                    state.circuit_batch[:0] = batch
-                return
+        try:
+            if is_vlq:
+                vlq_manager.check_session()
+            elif is_hpc:
+                lumi_manager.check_session()
+        except (VLQSessionExpired, LumiSessionExpired) as e:
+            # Keep the circuits queued until the admin re-authenticates
+            await requeue(batch, f"{device} session unavailable: {e}")
+            return
 
         logging.info(f"Submitting sub-batch of {batch_size} circuits to backend.run")
 
@@ -79,10 +87,28 @@ async def process_batch(batch, semaphore):
                 except Exception as e:
                     logging.info(f"Could not send 'executing' to {tid}: {e}")
 
+        # Read the backend now so a backend from a new login is picked up
+        backend = backend_module.backend
+
+        if is_hpc:
+            # LUMI jobs build the circuits themselves from the user-facing qubit numbers
+            pairs = [[t["qb1"], t["qb2"]] for t in batch]
+            try:
+                results_list = await lumi_manager.run_bell_batch(
+                    device, pairs, config.SHOTS
+                )
+            except LumiSessionExpired as e:
+                await requeue(batch, f"LUMI session expired: {e}")
+                return
+            except Exception as e:
+                logging.exception(f"LUMI run failed: {e}")
+                results_list = [{} for _ in range(batch_size)]
+            await dispatch_results(batch, normalize_results(results_list, batch_size))
+            logging.info(f"Finished LUMI run for {batch_size} circuits")
+            return
+
         # Prepare list of transpiled circuits
         circuits = [t["transpiled"] for t in batch]
-        # Read the backend now so a VLQ backend rebuilt with a refreshed token is picked up
-        backend = backend_module.backend
 
         def run():
             job = backend.run(circuits, shots=config.SHOTS)
@@ -100,8 +126,14 @@ async def process_batch(batch, semaphore):
         else:
             results_list = normalize_results(run_ret, batch_size)
 
-        await dispatch_results(batch, results_list, backend)
+        await dispatch_results(batch, results_list)
         logging.info(f"Finished sub-batched run for {batch_size} circuits")
+
+
+async def requeue(batch, reason):
+    logging.warning(f"Re-queueing {len(batch)} circuits: {reason}")
+    async with state.batch_lock:
+        state.circuit_batch[:0] = batch
 
 
 def normalize_results(run_ret, batch_size):
@@ -147,7 +179,7 @@ def normalize_results(run_ret, batch_size):
     return results_list
 
 
-async def dispatch_results(batch, results_list, backend):
+async def dispatch_results(batch, results_list):
     """Send results to the tasks' websockets and update the leaderboard."""
     for i, t in enumerate(batch):
         tid = t["task_id"]
@@ -167,16 +199,8 @@ async def dispatch_results(batch, results_list, backend):
         state.leaderboard.append(
             {
                 "username": t.get("username"),
-                "q1": (
-                    backend._idx_to_qb[int(t.get("q1"))][2::]
-                    if backend
-                    else int(t.get("q1"))
-                ),
-                "q2": (
-                    backend._idx_to_qb[int(t.get("q2"))][2::]
-                    if backend
-                    else int(t.get("q2"))
-                ),
+                "q1": str(t["qb1"]),
+                "q2": str(t["qb2"]),
                 "result": result,
                 "image": state.transpiled_images.get(tid),
             }
