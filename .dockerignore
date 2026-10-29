@@ -13,3 +13,4 @@ README.md
 Dockerfile
 docker-compose.yml
 /tests
+/data
