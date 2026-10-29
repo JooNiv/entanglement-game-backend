@@ -3,7 +3,8 @@ import uuid
 from fastapi import APIRouter, HTTPException
 
 from src import config, state
-from src.backend import QubitMappingError, map_user_qubits
+from src.backend import HPC_DEVICES, QubitMappingError, map_user_qubits
+from src.lumi_session import manager as lumi_manager
 from src.vlq_session import manager as vlq_manager
 
 router = APIRouter()
@@ -19,6 +20,11 @@ async def submit(job: dict):
         raise HTTPException(
             status_code=503,
             detail="VLQ session expired, ask the admin to re-authenticate",
+        )
+    if config.DEVICE in HPC_DEVICES and not lumi_manager.is_ready:
+        raise HTTPException(
+            status_code=503,
+            detail="LUMI session expired, ask the admin to reconnect",
         )
 
     q1 = job.get("q1")
@@ -36,6 +42,9 @@ async def submit(job: dict):
     except QubitMappingError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
+    # Keep the user-facing QB numbers too: LUMI jobs and the leaderboard use those
+    job["qb1"] = int(q1)
+    job["qb2"] = int(q2)
     job["q1"] = mapped_q1
     job["q2"] = mapped_q2
 
