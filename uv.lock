@@ -143,6 +143,15 @@ wheels = [
 ]
 
 [[package]]
+name = "asyncio"
+version = "4.0.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/71/ea/26c489a11f7ca862d5705db67683a7361ce11c23a7b98fc6c2deaeccede2/asyncio-4.0.0.tar.gz", hash = "sha256:570cd9e50db83bc1629152d4d0b7558d6451bb1bfd5dfc2e935d96fc2f40329b", size = 5371, upload-time = "2025-08-05T02:51:46.605Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/57/64/eff2564783bd650ca25e15938d1c5b459cda997574a510f7de69688cb0b4/asyncio-4.0.0-py3-none-any.whl", hash = "sha256:c1eddb0659231837046809e68103969b2bef8b0400d59cfa6363f6b5ed8cc88b", size = 5555, upload-time = "2025-08-05T02:51:45.767Z" },
+]
+
+[[package]]
 name = "attrs"
 version = "26.1.0"
 source = { registry = "https://pypi.org/simple" }
@@ -170,6 +179,7 @@ dependencies = [
     { name = "iqm-client", extra = ["qiskit"] },
     { name = "matplotlib" },
     { name = "py4lexis" },
+    { name = "pyfirecrest" },
     { name = "pylatexenc" },
     { name = "python-http-irods-client" },
     { name = "qaas" },
@@ -190,6 +200,7 @@ requires-dist = [
     { name = "iqm-client", extras = ["qiskit"], specifier = "==34.0.*" },
     { name = "matplotlib", specifier = ">=3.11.0" },
     { name = "py4lexis", specifier = "==7.1.*", index = "https://opencode.it4i.eu/api/v4/projects/107/packages/pypi/simple" },
+    { name = "pyfirecrest", specifier = ">=3.10" },
     { name = "pylatexenc", specifier = ">=2.11" },
     { name = "python-http-irods-client", git = "https://opencode.it4i.eu/lexis-platform/data/python-http-irods-client.git?rev=1.3.6" },
     { name = "qaas", specifier = "==0.5.*" },
@@ -667,6 +678,20 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/33/a4/9473c7c3b87009d9c1d74034e4a0f6a35ff0d42dd0f9866d0c3ec4e9217b/fastjsonschema-2.22.2.tar.gz", hash = "sha256:72064e12356a7d6ef02165be2946b9abadbdf238536e07eb587e3dbaa33099cf", size = 385171, upload-time = "2026-08-15T19:47:08.853Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/49/82/2755c7c982086f00d4dab85bc120ec35045a9fc2191893a6ce79afe94443/fastjsonschema-2.22.2-py3-none-any.whl", hash = "sha256:0fb3915616adac85ccfdd737d26be1089845d2019819505b42d39888458f74d4", size = 27413, upload-time = "2026-08-15T19:47:04.406Z" },
+]
+
+[[package]]
+name = "firecrest-streamer"
+version = "0.0.21"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "asyncio" },
+    { name = "click" },
+    { name = "websockets" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/52/6f/383178a8b642a60de619aa16c810bc8d20aa2e9c780a0a672b6ae139995a/firecrest_streamer-0.0.21.tar.gz", hash = "sha256:ca674f49c5616a1270124d8634958cf464e6d27c065524bf629d520ac1447173", size = 7664, upload-time = "2025-12-23T09:21:38.32Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f3/cf/96772552bf0c6374f3c8fcccb400f319074e702f8e52e56ec4e4012d8e7e/firecrest_streamer-0.0.21-py3-none-any.whl", hash = "sha256:114d747ec2de9a41f543a4f14987e26e5dba9f81722b5b922f4d10700b284ef4", size = 8175, upload-time = "2025-12-23T09:21:37.28Z" },
 ]
 
 [[package]]
@@ -2053,6 +2078,25 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/d0/31/21d21e0e38a8f5f7a7f0cde22820117b6d17d6bc36f348129527f915d7f4/pydantic_settings-2.16.2.tar.gz", hash = "sha256:3dc08ffabed2bbd5dc2dd55ead7b78b4e4c5cd776aecd04310db5f1224caaf46", size = 309225, upload-time = "2026-10-28T11:14:28.066Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/39/88/4131c51ff87b7cd7f82a1194d0c0a2b7ca68c72d9da04c3b7e69ab91a79f/pydantic_settings-2.16.2-py3-none-any.whl", hash = "sha256:8d523e5c129b097686bde019bd6109bff53f4c8c3f63f1ddf9933ffa42e5ab4f", size = 81994, upload-time = "2026-10-28T11:14:26.716Z" },
+]
+
+[[package]]
+name = "pyfirecrest"
+version = "3.10.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "aiofiles" },
+    { name = "firecrest-streamer" },
+    { name = "httpx" },
+    { name = "packaging" },
+    { name = "pyjwt" },
+    { name = "pyyaml" },
+    { name = "requests" },
+    { name = "typer" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/97/1a/a9e1ba26bda4ce2fbc7ac7ada2683a7c749a4f34bb7abb004c8047a57b4d/pyfirecrest-3.10.0.tar.gz", hash = "sha256:cad5271bcd868fa9651ea12af9c3d5dfa4e08e8853108adcbe5c4b1301e129a5", size = 88964, upload-time = "2026-09-09T14:36:48.966Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/3d/a0/82a6620cd0eed0202374f840444f3750077170598c30f45cbfaf8e008e7f/pyfirecrest-3.10.0-py3-none-any.whl", hash = "sha256:f90e9b5083e3471a66f26ecf23d4bc0afdede9de214349747134d0ad1423cae9", size = 97304, upload-time = "2026-09-09T14:36:47.659Z" },
 ]
 
 [[package]]
