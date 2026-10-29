@@ -16,6 +16,7 @@ dependencies = [
     "chardet>=5.2.0",
     "matplotlib>=3.11.0",
     "pylatexenc>=2.11",
+    "pyfirecrest>=3.10",
 ]
 
 [dependency-groups]
