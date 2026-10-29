@@ -3,6 +3,10 @@
 LEXIS_PROJECT = "project_name"
 LEXIS_RESOURCE = "VLQ-FI"
 
+# Q50 and Q20 are reached through LUMI (FireCREST). The admin pastes a FireCREST token
+# in the admin panel; this prefills the Slurm project field.
+SLURM_ACCOUNT = "project_462000000"
+
 # 1 true, 0 false
 TEST = 0
 
@@ -14,8 +18,17 @@ ADMIN_PASS = "1234"
 # VLQ_JOB_TIMEOUT_SECONDS = 600
 # MAX_CONCURRENT_JOBS = 2
 # VLQ_CONNECT_TIMEOUT_SECONDS = 600
-# With no submissions for this long: pause the game (20 min), then end the VLQ session (1 h)
+# With no submissions for this long: pause the game (20 min), then end the VLQ/LUMI sessions (1 h)
 # IDLE_PAUSE_SECONDS = 1200
-# IDLE_END_VLQ_SECONDS = 3600
+# IDLE_END_SESSION_SECONDS = 3600
 # Set to DEBUG to log qaas/HEAppE job states (e.g. while connecting to VLQ)
 # QPROVIDER_LOGLEVEL = INFO
+
+# LUMI / FireCREST
+# FIRECREST_URL = "https://api.lumi.csc.fi/v1"
+# SLURM_PARTITION = "q_fiqci"
+# SLURM_TIME = "00:15:00"
+# FIRECREST_WORKDIR = "/scratch/{account}/{user}/entanglement-game"
+# LUMI_JOB_TIMEOUT_SECONDS = 1800
+# LUMI_KEEP_JOB_DIRS = 0
+# LAYOUT_CACHE_DIR = "data"
