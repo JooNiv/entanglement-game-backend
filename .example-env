@@ -1,14 +1,19 @@
-# demo token, no token (or invalid token) will use a simulator
-qx_token = "token"
-
-# demo project
-slurm_project_id = "project_id" 
-
-#q50 or helmi for production
-device = "demo"
+# The backend always starts on the simulator. VLQ is enabled from the admin panel
+# by authenticating with MyAccessID (LEXIS). These prefill the admin panel form.
+LEXIS_PROJECT = "project_name"
+LEXIS_RESOURCE = "VLQ-FI"
 
 # 1 true, 0 false
 TEST = 0
 
 ADMIN_USER = "admin"
 ADMIN_PASS = "1234"
+
+# Optional tuning
+# SHOTS = 1000
+# VLQ_JOB_TIMEOUT_SECONDS = 600
+# MAX_CONCURRENT_JOBS = 2
+# LEXIS_KEEPALIVE_SECONDS = 300
+# VLQ_CONNECT_TIMEOUT_SECONDS = 600
+# Set to DEBUG to log qaas/HEAppE job states (e.g. while connecting to VLQ)
+# QPROVIDER_LOGLEVEL = INFO
