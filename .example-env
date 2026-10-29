@@ -13,7 +13,9 @@ ADMIN_PASS = "1234"
 # SHOTS = 1000
 # VLQ_JOB_TIMEOUT_SECONDS = 600
 # MAX_CONCURRENT_JOBS = 2
-# LEXIS_KEEPALIVE_SECONDS = 300
 # VLQ_CONNECT_TIMEOUT_SECONDS = 600
+# With no submissions for this long: pause the game (20 min), then end the VLQ session (1 h)
+# IDLE_PAUSE_SECONDS = 1200
+# IDLE_END_VLQ_SECONDS = 3600
 # Set to DEBUG to log qaas/HEAppE job states (e.g. while connecting to VLQ)
 # QPROVIDER_LOGLEVEL = INFO
