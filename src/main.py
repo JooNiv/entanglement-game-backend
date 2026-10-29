@@ -4,6 +4,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+# Imported for its side effect of configuring logging; must stay before the other src imports
+import src.logging_setup  # noqa: F401, I001
 from src import backend
 from src.config import TRANSPILER_WORKERS
 from src.routes import admin, device, leaderboard, submit, vlq, ws
