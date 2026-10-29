@@ -53,4 +53,8 @@ The backend starts on a local simulator (`IQMFakeAphrodite`). Real runs go to th
 2. The panel shows a MyAccessID login link. Open it and log in within about 2 minutes.
 3. The backend connects to VLQ (this can take a few minutes) and switches to it. If connecting takes longer than `VLQ_CONNECT_TIMEOUT_SECONDS` (default 10 min) the attempt is marked failed and can be retried; an attempt in progress can also be cancelled from the panel. Set `QPROVIDER_LOGLEVEL=DEBUG` to see the state of qaas's HEAppE jobs in the logs.
 
-The session is kept in memory only, so a restart requires a new login. The access token is refreshed automatically and the VLQ backend is rebuilt in the background with the new token. If the session expires, submissions are rejected with 503 until the admin authenticates again.
+The session is kept in memory only, so a restart requires a new login. The session lasts as long as the access token the VLQ backend was built with (it is treated as expired 5 minutes early so running jobs can finish); after that, submissions are rejected with 503 until the admin authenticates again.
+
+## Inactivity
+
+If no circuits are submitted for `IDLE_PAUSE_SECONDS` (default 20 min) the game is paused. After `IDLE_END_VLQ_SECONDS` (default 1 h) the VLQ session is also ended, which switches the backend to the simulator. Submissions, device changes and resuming the game reset the timer.
