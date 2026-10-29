@@ -8,7 +8,8 @@ from fastapi.middleware.cors import CORSMiddleware
 import src.logging_setup  # noqa: F401
 from src import backend
 from src.config import TRANSPILER_WORKERS
-from src.routes import admin, device, leaderboard, submit, vlq, ws
+from src.lumi_session import manager as lumi_manager
+from src.routes import admin, device, leaderboard, lumi, submit, vlq, ws
 from src.workers import batcher, idle, transpiler
 
 
@@ -26,6 +27,7 @@ async def lifespan(app: FastAPI):
     yield
     for task in tasks:
         task.cancel()
+    await lumi_manager.close()
 
 
 app = FastAPI(lifespan=lifespan)
@@ -45,3 +47,4 @@ app.include_router(ws.router)
 app.include_router(device.router)
 app.include_router(leaderboard.router)
 app.include_router(vlq.router)
+app.include_router(lumi.router)
