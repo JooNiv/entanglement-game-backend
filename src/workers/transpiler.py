@@ -2,12 +2,14 @@ import asyncio
 import base64
 import io
 import logging
-from qiskit import QuantumCircuit, transpile
-import src.state as state
-import src.backend as backend_module
-import src.config as config
-from src.utils import remove_idle_qwires
+
 import matplotlib.pyplot as plt
+from qiskit import QuantumCircuit
+
+import src.backend as backend_module
+from src import state
+from src.utils import remove_idle_qwires
+
 
 async def add_to_batch(task_id, username, q1, q2, transpiled):
     async with state.batch_lock:
@@ -21,7 +23,9 @@ async def add_to_batch(task_id, username, q1, q2, transpiled):
             }
         )
 
-    logging.info(f"Added task {task_id} to batch (batch size now: {len(state.circuit_batch)})")
+    logging.info(
+        f"Added task {task_id} to batch (batch size now: {len(state.circuit_batch)})"
+    )
 
 
 async def transpile_circuit(task_id, username, q1, q2):
@@ -44,9 +48,12 @@ async def transpile_circuit(task_id, username, q1, q2):
     # Offload the blocking transpile call to the default threadpool
     loop = asyncio.get_running_loop()
     try:
-        transpiled = await loop.run_in_executor(None, lambda: transpile(qc, backend=backend_module.backend, initial_layout=[q1, q2]))
-        # remove_idle_qwires is cheap; can run in-event-loop
-        new_transpiled = remove_idle_qwires(transpiled)
+        transpiled = await loop.run_in_executor(
+            None, lambda: backend_module.transpile_for_backend(qc, [q1, q2])
+        )
+        # remove_idle_qwires edits the circuit's qubit list in place, which leaves it
+        # inconsistent for execution, so only use it on a copy for drawing.
+        drawn = remove_idle_qwires(transpiled.copy())
     except Exception as e:
         logging.exception(f"Transpile failed for task {task_id}: {e}")
         raise
@@ -65,7 +72,7 @@ async def transpile_circuit(task_id, username, q1, q2):
             buf.seek(0)
             return base64.b64encode(buf.getvalue()).decode("ascii")
 
-        img_b64 = await loop.run_in_executor(None, lambda: render_image(new_transpiled))
+        img_b64 = await loop.run_in_executor(None, lambda: render_image(drawn))
         msg["image"] = f"data:image/png;base64,{img_b64}"
         state.transpiled_images[task_id] = msg["image"]
 
@@ -86,23 +93,34 @@ async def transpile_circuit(task_id, username, q1, q2):
             logging.info(f"Could not send 'transpiled' to {task_id}: {e}")
     return transpiled
 
+
 async def transpile_worker():
     while True:
         task = await state.transpile_queue.get()
 
-        transpiled = await transpile_circuit(**task)
-
-        # Append slurm metadata if using a real device (not demo)
-        # and project_id and QX_TOKEN are set
-        if config.DEVICE != "demo" and config.PROJECT_ID and config.QX_TOKEN:
-            if getattr(transpiled, "metadata", None) is None:
-                transpiled.metadata = {}
-            transpiled.metadata["project_id"] = config.PROJECT_ID
-
-        logging.info(f"Added project_id metadata to transpiled circuit for task {task['task_id']}")
-        logging.info(f"Transpiled circuit metadata: {transpiled.metadata}")
-
         task_id = task["task_id"]
+
+        try:
+            transpiled = await transpile_circuit(**task)
+        except Exception:
+            # Don't let one bad circuit kill the worker; report an empty result to the player
+            state.pending_results[task_id] = {}
+            ws = state.connected.get(task_id)
+            if ws:
+                try:
+                    await ws.send_json(
+                        {
+                            "status": "done",
+                            "result": {},
+                            "error": "Transpilation failed",
+                        }
+                    )
+                    await ws.close()
+                except Exception as e:
+                    logging.info(f"Could not send transpile failure to {task_id}: {e}")
+            state.transpile_queue.task_done()
+            continue
+
         q1 = task["q1"]
         q2 = task["q2"]
         username = task["username"]
