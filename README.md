@@ -55,6 +55,18 @@ The backend starts on a local simulator (`IQMFakeAphrodite`). Real runs go to th
 
 The session is kept in memory only, so a restart requires a new login. The session lasts as long as the access token the VLQ backend was built with (it is treated as expired 5 minutes early so running jobs can finish); after that, submissions are rejected with 503 until the admin authenticates again.
 
+## Q50 and Q20 on LUMI
+
+VTT Q50 and Aalto Q20 are reached through LUMI's FireCREST API (`pyfirecrest`). Jobs run in the `q_fiqci` partition.
+
+1. Get a FireCREST access token from MyCSC (https://my.csc.fi/firecrest-token, valid 24 h).
+2. In the admin panel, paste the token, enter the Slurm project (e.g. `project_462000xxx`) and click Connect. The backend checks the token, creates the work dir (`FIRECREST_WORKDIR`, default `/scratch/<project>/<user>/entanglement-game`) and uploads `remote/bell_runner.py` there.
+3. Select Q50 or Q20. The first time, the backend runs a short Slurm job that fetches the device's qubit layout; it is cached in `LAYOUT_CACHE_DIR` and can be refreshed from the panel.
+
+Each batch of games is one Slurm job. Only the qubit numbers are sent: the runner builds, transpiles and runs the Bell circuits on LUMI with the `fiqci-vtt-qiskit` module and writes the counts to `result.json`, which the backend reads back. Job directories are removed after successful jobs and kept after failed ones for debugging.
+
+The token is kept in memory only. When it expires (5 minutes before its real expiry), submissions are rejected with 503 until a new token is pasted.
+
 ## Inactivity
 
-If no circuits are submitted for `IDLE_PAUSE_SECONDS` (default 20 min) the game is paused. After `IDLE_END_VLQ_SECONDS` (default 1 h) the VLQ session is also ended, which switches the backend to the simulator. Submissions, device changes and resuming the game reset the timer.
+If no circuits are submitted for `IDLE_PAUSE_SECONDS` (default 20 min) the game is paused. After `IDLE_END_SESSION_SECONDS` (default 1 h) the VLQ and LUMI sessions are also ended, which switches the backend to the simulator. Submissions, device changes and resuming the game reset the timer.
