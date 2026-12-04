@@ -1,4 +1,5 @@
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 
@@ -113,7 +114,10 @@ def test_submission_resets_the_timer(idle, monkeypatch):
     )
     backend_module.set_device("simulator")
     state.last_activity = 0
-    asyncio.run(submit({"username": "u", "q1": 1, "q2": 2}))
+    asyncio.run(
+        submit({"username": "u", "q1": 1, "q2": 2}, SimpleNamespace(client=None))
+    )
     assert state.last_activity > 0
     # Drain the queued task so it doesn't leak into other tests
-    state.transpile_queue.get_nowait()
+    task = state.transpile_queue.get_nowait()
+    state.active_tasks.discard(task["task_id"])

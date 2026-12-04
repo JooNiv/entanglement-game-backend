@@ -221,7 +221,7 @@ def test_session_expires_with_backend_token(manager, monkeypatch):
     # Stays on VLQ so players get a clear error instead of silent simulator results
     assert config.DEVICE == "vlq"
     with pytest.raises(HTTPException) as exc:
-        asyncio.run(submit({"username": "u", "q1": 1, "q2": 2}))
+        asyncio.run(submit({"username": "u", "q1": 1, "q2": 2}, None))
     assert exc.value.status_code == 503
 
 

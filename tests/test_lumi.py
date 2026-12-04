@@ -455,7 +455,7 @@ def test_rejected_token_during_job_expires_session(lumi):
     from src.routes.submit import submit
 
     with pytest.raises(HTTPException) as exc:
-        asyncio.run(submit({"username": "u", "q1": 1, "q2": 2}))
+        asyncio.run(submit({"username": "u", "q1": 1, "q2": 2}, None))
     assert exc.value.status_code == 503
 
 
