@@ -1,15 +1,22 @@
-import io, base64
+import base64
+import io
+
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from qiskit import QuantumCircuit
 from qiskit.converters import circuit_to_dag
-from qiskit.circuit import CircuitInstruction
-from qiskit import QuantumRegister, ClassicalRegister
+
 
 def find_active_qubits(circuit: QuantumCircuit):
     dag = circuit_to_dag(circuit)
-    return [circuit.find_bit(qubit).index for qubit in circuit.qubits if qubit not in dag.idle_wires()]
+    return [
+        circuit.find_bit(qubit).index
+        for qubit in circuit.qubits
+        if qubit not in dag.idle_wires()
+    ]
+
 
 def _count_gates(circuit: QuantumCircuit):
     """Count the number of gates acting on each qubit in a QuantumCircuit.
@@ -18,7 +25,7 @@ def _count_gates(circuit: QuantumCircuit):
         circuit (QuantumCircuit): The input quantum circuit.
 
     Returns:
-        dict[Qubit, int]: A dictionary mapping each qubit to the number of gates 
+        dict[Qubit, int]: A dictionary mapping each qubit to the number of gates
         acting on it.
     """
     gate_count = dict.fromkeys(circuit.qubits, 0)
@@ -42,8 +49,9 @@ def remove_idle_qwires(circuit: QuantumCircuit) -> QuantumCircuit:
     for qubit, count in gate_count.items():
         if count == 0:
             circuit.qubits.remove(qubit)
-    
+
     return circuit
+
 
 def render_circuit_image(circuit: QuantumCircuit) -> str:
     fig = circuit.draw(output="mpl")

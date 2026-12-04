@@ -1,118 +1,151 @@
-from iqm.qiskit_iqm import IQMFakeAphrodite, IQMProvider
-import src.config as config
 import logging
-import os
-from typing import Tuple, Optional
+from types import SimpleNamespace
+
+from iqm.qiskit_iqm import IQMFakeAphrodite
+from qiskit import transpile
+from qiskit.circuit.library import get_standard_gate_name_mapping
+from qiskit.transpiler import CouplingMap, Target
+
+from src import config, state
 
 logger = logging.getLogger(__name__)
 
+# Devices reached through LUMI/FireCREST (see src/lumi_session.py)
+HPC_DEVICES = ("q50", "q20")
+
+
+class HPCDevice:
+    """Local stand-in for a LUMI quantum computer, built from the layout fetched from it.
+
+    Only used to validate qubit numbers and transpile the circuit image; the circuits
+    are built and run on LUMI by remote/bell_runner.py.
+    """
+
+    def __init__(self, name: str, layout: dict):
+        qubits = list(layout["qubits"])
+        self.name = name
+        self.architecture = SimpleNamespace(qubits=qubits)
+        self._qb_to_idx = {qb: i for i, qb in enumerate(qubits)}
+        self._idx_to_qb = dict(enumerate(qubits))
+
+        edges = []
+        for a, b in layout["coupling"]:
+            i, j = self._qb_to_idx[a], self._qb_to_idx[b]
+            edges += [(i, j), (j, i)]
+        known = get_standard_gate_name_mapping()
+        basis = [g for g in layout["basis_gates"] if g in known]
+        if "measure" not in basis:
+            basis.append("measure")
+        self.target = Target.from_configuration(
+            basis_gates=basis, num_qubits=len(qubits), coupling_map=CouplingMap(edges)
+        )
+
+
 # Module-level state
-backend = None  # will hold IQM backend or IQMFakeAphrodite instance
+backend = None  # will hold a HPCDevice (LUMI) or IQMFakeAphrodite instance
+_simulator = None
+_hpc_backends = {}  # device name -> HPCDevice, once its layout has been loaded
 
-def init_backend(device: Optional[str] = None, qx_token: Optional[str] = None, test: Optional[bool] = None) -> None:
-    """
-    Initialize the module-level backend according to provided parameters or environment.
-    Call this during app startup. This function is idempotent.
-    """
-    global backend
 
-    if device is not None:
-        config.DEVICE = device
-    if qx_token is not None:
-        config.QX_TOKEN = qx_token
+def init_backend(test: bool | None = None) -> None:
+    """
+    Initialize the module-level backend. The app always starts on the simulator;
+    LUMI devices are enabled once an admin connects (see src/lumi_session.py).
+    """
     if test is not None:
         config.TEST = test
+    use_simulator()
 
-    # Prefer explicit simulator for TEST or when no valid QX token/device provided.
-    if config.TEST or not config.QX_TOKEN or config.DEVICE == "simulator":
-        backend = IQMFakeAphrodite()
-        config.DEVICE = "simulator"
-        logger.info("Using simulator backend")
-        return
 
-    # Try to connect to IQMProvider
-    try:
-        server_url = "https://qx.vtt.fi/"
-        #provider = IQMProvider(server_url)
-        provider = IQMProvider(url=server_url, quantum_computer=config.DEVICE, token=config.QX_TOKEN)
-        backend = provider.get_backend()
-        logger.info(f"Connected to IQM backend: {config.DEVICE}")
-    except Exception as exc:
-        logger.exception(f"Failed to connect to IQM backend, falling back to simulator. {exc}")
-        backend = IQMFakeAphrodite()
-        config.DEVICE = "simulator"
+def use_simulator() -> None:
+    global backend, _simulator
+    if _simulator is None:
+        _simulator = IQMFakeAphrodite()
+    backend = _simulator
+    config.DEVICE = "simulator"
+    state.mark_activity()
+    logger.info("Using simulator backend")
+
+
+def register_hpc(device: str, hpc_device: HPCDevice) -> None:
+    """Store a loaded LUMI device layout; replaces the active one if that device is in use."""
+    global backend
+    _hpc_backends[device] = hpc_device
+    if config.DEVICE == device:
+        backend = hpc_device
+
+
+def has_hpc(device: str) -> bool:
+    return device in _hpc_backends
+
+
+def use_hpc(device: str) -> None:
+    global backend
+    backend = _hpc_backends[device]
+    config.DEVICE = device
+    state.mark_activity()
+    logger.info(f"Using LUMI device {device}")
+
+
+def clear_hpc() -> None:
+    """Forget the LUMI devices and fall back to the simulator if one was active."""
+    _hpc_backends.clear()
+    if config.DEVICE in HPC_DEVICES:
+        use_simulator()
+
 
 def get_backend():
     """Return the current backend instance (may be simulator)."""
     if backend is None:
-        # Lazy init from env if not initialized explicitly
+        # Lazy init if not initialized explicitly
         init_backend()
     return backend
 
-def validate_qx_token(token: str) -> bool:
-    """
-    Quick check that the provided token can be used to fetch a test backend.
-    Returns True on success, False otherwise. Does not mutate module state.
-    """
-    prev_token = config.QX_TOKEN
-    if not token:
-        return False
-    try:
-        #os.environ["IQM_TOKEN"] = token
-        config.QX_TOKEN = token
-        # Try to fetch the demo device as a lightweight validation
-        #server_url = "https://qx.vtt.fi/"
-        #provider = IQMProvider(url=server_url, quantum_computer="demo", token=config.QX_TOKEN)
-        set_device("demo", qx_token=token)
-        #provider = IQMProvider(server_url)
-        #_ = provider.get_backend()
-        return True
-    except Exception as exc:
-        logger.exception(f"QX token validation failed. {exc}")
-        #os.environ["IQM_TOKEN"] = prev_token or ""
-        config.QX_TOKEN = prev_token or ""
-        return False
 
-def set_device(device: str, qx_token: Optional[str] = None) -> dict:
+def set_device(device: str) -> dict:
     """
     Switch backend device. Returns a dict describing the result.
     """
-    prev = config.DEVICE
-    
-    if not config.QX_TOKEN or config.QX_TOKEN.strip() == "":
-        return {"device": config.DEVICE, "error": "No QX token set, cannot switch device."}
-
-    if device == prev:
-        return {"device": config.DEVICE}
-
-    # try to switch; on failure revert to previous
-    try:
-        logger.info(f"Switching device from {prev} to {device}")
-        init_backend(device=device, qx_token=qx_token or config.QX_TOKEN)
-    except Exception as exc:
-        logger.exception(f"Error switching device. {exc}")
-        init_backend(device=prev, qx_token=qx_token or config.QX_TOKEN)
-        return {"device": prev, "error": "Could not connect to device, reverted to previous."}
+    if device == "simulator":
+        use_simulator()
+    elif device in HPC_DEVICES:
+        if device not in _hpc_backends:
+            return {"device": config.DEVICE, "error": f"{device} layout not loaded"}
+        use_hpc(device)
+    else:
+        return {"device": config.DEVICE, "error": f"Unknown device '{device}'"}
 
     return {"device": config.DEVICE}
 
+
+def transpile_for_backend(circuit, layout):
+    """Transpile a circuit for the current backend with the given initial layout."""
+    b = get_backend()
+    if isinstance(b, HPCDevice):
+        return transpile(circuit, target=b.target, initial_layout=layout)
+    return transpile(circuit, backend=b, initial_layout=layout)
+
+
 # Qubit mapping helpers
+
 
 class QubitMappingError(ValueError):
     pass
+
 
 def max_user_qubit() -> int:
     """Return max user-visible qubit index (integer). Raises QubitMappingError if backend can't provide it."""
     b = get_backend()
     try:
-        qubits = getattr(b, "architecture").qubits
+        qubits = b.architecture.qubits
         # qubit names like "QB1", "QB2" -> take numeric part
         return max(int(name[2:]) for name in qubits)
-    except Exception as exc:
+    except Exception:
         logger.exception("Failed to determine max qubit")
         raise QubitMappingError("Backend does not expose architecture.qubits")
 
-def map_user_qubits(q1: int, q2: int) -> Tuple[int, int]:
+
+def map_user_qubits(q1: int, q2: int) -> tuple[int, int]:
     """
     Map user-visible 1-based qubit numbers (q1, q2) to backend internal indices.
     Raises QubitMappingError with readable message on invalid input.

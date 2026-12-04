@@ -1,16 +1,37 @@
+import asyncio
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-import src.logging_setup
-from src.workers import transpiler, batcher
-from fastapi import Request
 
-from src.routes import admin, submit, ws, device, leaderboard
+# Imported for its side effect of configuring logging; must stay before the other src imports
+import src.logging_setup  # noqa: F401
 from src import backend
 from src.config import TRANSPILER_WORKERS
-import src.config as config
-import asyncio
+from src.lumi_session import manager as lumi_manager
+from src.routes import admin, device, leaderboard, lumi, submit, ws
+from src.workers import batcher, cleanup, idle, transpiler
 
-app = FastAPI()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # initialize backend (lazy init also available)
+    backend.init_backend()
+    # start transpiler workers, batch worker, the inactivity watcher and the cleanup worker
+    tasks = [
+        asyncio.create_task(transpiler.transpile_worker())
+        for _ in range(TRANSPILER_WORKERS)
+    ]
+    tasks.append(asyncio.create_task(batcher.batch_worker()))
+    tasks.append(asyncio.create_task(idle.idle_worker()))
+    tasks.append(asyncio.create_task(cleanup.cleanup_worker()))
+    yield
+    for task in tasks:
+        task.cancel()
+    await lumi_manager.close()
+
+
+app = FastAPI(lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -26,12 +47,4 @@ app.include_router(submit.router)
 app.include_router(ws.router)
 app.include_router(device.router)
 app.include_router(leaderboard.router)
-
-@app.on_event("startup")
-async def start_workers():
-    # initialize backend (lazy init also available)
-    backend.init_backend()
-    # start transpiler workers and batch worker
-    for _ in range(TRANSPILER_WORKERS):
-        asyncio.create_task(transpiler.transpile_worker())
-    asyncio.create_task(batcher.batch_worker())
+app.include_router(lumi.router)

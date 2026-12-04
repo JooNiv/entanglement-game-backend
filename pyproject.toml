@@ -5,18 +5,23 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = "==3.12.*"
 dependencies = [
-    "fastapi[standard]>=0.118.0",
-    "qiskit==2.1.2",
-    "iqm-client[qiskit]==33.0.2",
+    "fastapi[standard]>=0.162.0",
+    "qiskit>=2.1,<2.2",
+    "iqm-client[qiskit]==34.0.*",
+    "chardet>=5.2.0",
+    "matplotlib>=3.11.0",
+    "pylatexenc>=2.11",
+    "pyfirecrest>=3.10",
+    "pyjwt>=2.15",
 ]
 
 [dependency-groups]
 dev = [
-    "fastapi[standard]>=0.118.0",
-    "matplotlib>=3.10.6",
-    "notebook>=7.4.7",
-    "pylatexenc>=2.10",
-    "qiskit==2.1.2",
-    "iqm-client[qiskit]==33.0.2",
-    "ruff>=0.14.1",
+    "notebook>=7.6.0",
+    "pytest>=8.4.0",
+    "ruff>=0.17.0",
 ]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

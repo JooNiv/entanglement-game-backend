@@ -1,58 +1,46 @@
-from fastapi import APIRouter, HTTPException, Depends
-import os
 import logging
+
+from fastapi import APIRouter, Depends, HTTPException
+
+from src import config, state
+from src.backend import HPC_DEVICES, QubitMappingError, max_user_qubit
+from src.backend import set_device as backend_set_device
+from src.lumi_session import manager as lumi_manager
 from src.routes.admin import require_token
-from src.backend import validate_qx_token, set_device as backend_set_device
-import src.config as config
-import src.state as state
 
 router = APIRouter()
 
-@router.post("/set_qx_token")
-def set_qx_token(body: dict, _: bool = Depends(require_token)):
-    qx_token = body.get("qx_token")
-    if not qx_token:
-        raise HTTPException(status_code=400, detail="Missing qx_token")
-    valid = validate_qx_token(qx_token)
-    if not valid:
-        raise HTTPException(status_code=400, detail="Invalid Qx token")
-    config.QX_TOKEN = qx_token
-    #os.environ["IQM_TOKEN"] = config.QX_TOKEN
-    logging.info("Set QX token")
-    return {"status": "success"}
-
-@router.post("/reset_qx_token")
-def reset_qx_token(_: bool = Depends(require_token)):
-    config.QX_TOKEN = ""
-    #os.environ["IQM_TOKEN"] = ""
-    backend_set_device("simulator")
-    logging.info("Reset QX token")
-    return {"status": "success"}
-
-@router.post("/set_project_id")
-def set_project_id(body: dict, _: bool = Depends(require_token)):
-    pid = body.get("project_id")
-    config.PROJECT_ID = pid
-    logging.info(f"Set project id: {pid}")
-    return {"status": "success"}
 
 @router.post("/set_device")
-def set_device(body: dict, _: bool = Depends(require_token)):
+async def set_device(body: dict, _: bool = Depends(require_token)):
     device = body.get("device")
     if not device:
         raise HTTPException(status_code=400, detail="Missing device")
+    if device in HPC_DEVICES:
+        if not lumi_manager.is_ready:
+            return {"device": config.DEVICE, "error": "Connect to LUMI first"}
+        # Switches right away if the layout is known, otherwise once it has been fetched
+        res = await lumi_manager.select_device(device)
+        logging.info(f"Set device {device}: {res}")
+        return res
     res = backend_set_device(device)
+    logging.info(f"Set device: {res}")
     return res
+
 
 @router.get("/get_device")
 def get_device():
-    return {"device": config.DEVICE}
+    try:
+        max_qubit = max_user_qubit()
+    except QubitMappingError:
+        max_qubit = None
+    return {"device": config.DEVICE, "max_qubit": max_qubit}
+
 
 @router.post("/toggle_pause")
 def toggle_pause(_: bool = Depends(require_token)):
     state.PAUSED = not state.PAUSED
+    if not state.PAUSED:
+        # Resuming restarts the inactivity timer, otherwise the game would be paused again right away
+        state.mark_activity()
     return {"paused": state.PAUSED}
-
-@router.get("/get_project_id")
-def get_project_id(_: bool = Depends(require_token)):
-    return {"project_id": config.PROJECT_ID}

@@ -1,14 +1,16 @@
 from fastapi import APIRouter, WebSocket
-import src.state as state
+
+from src import state
 
 router = APIRouter()
+
 
 @router.websocket("/ws/{task_id}")
 async def ws_status(ws: WebSocket, task_id: str):
     await ws.accept()
     state.connected[task_id] = ws
     try:
-        await ws.send_json({"status": "queued"})
+        await ws.send_json({"status": "submitted"})
 
         if task_id in state.pending_transpiled:
             msgs = state.pending_transpiled.pop(task_id)

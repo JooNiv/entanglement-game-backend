@@ -1,14 +1,41 @@
-# demo token, no token (or invalid token) will use a simulator
-qx_token = "token"
-
-# demo project
-slurm_project_id = "project_id" 
-
-#q50 or helmi for production
-device = "demo"
+# The backend always starts on the simulator.
+# Q50 and Q20 are reached through LUMI (FireCREST). The admin pastes a FireCREST token
+# in the admin panel; this prefills the Slurm project field.
+SLURM_ACCOUNT = "project_462000000"
 
 # 1 true, 0 false
 TEST = 0
 
 ADMIN_USER = "admin"
 ADMIN_PASS = "1234"
+
+# Optional tuning
+# SHOTS = 1000
+# MAX_CONCURRENT_JOBS = 2
+# With no submissions for this long: pause the game (20 min), then end the LUMI session (1 h)
+# IDLE_PAUSE_SECONDS = 1200
+# IDLE_END_SESSION_SECONDS = 3600
+
+# Submission limits, see Abuse limits in the README
+# MAX_USERNAME_LENGTH = 32
+# SUBMIT_RATE_LIMIT_PER_MINUTE = 120
+# MAX_ACTIVE_TASKS = 1000
+# TASK_RESULT_TTL_SECONDS = 600
+# Set to 1 on Rahti so the rate limit sees client IPs
+# TRUSTED_PROXY_HOPS = 0
+
+# LUMI / FireCREST
+# FIRECREST_URL = "https://api.lumi.csc.fi/v1"
+# Default partition in the admin panel, q_fiqci or small
+# SLURM_PARTITION = "q_fiqci"
+# SLURM_TIME = "00:15:00"
+# FIRECREST_WORKDIR = "/scratch/{account}/{user}/entanglement-game"
+# LUMI_JOB_TIMEOUT_SECONDS = 1800
+# LUMI_KEEP_JOB_DIRS = 0
+# LAYOUT_CACHE_DIR = "data"
+# Long-lived worker job per device; set LUMI_WORKER = 0 to run each batch as its own job
+# LUMI_WORKER = 1
+# LUMI_WORKER_TIME = "02:00:00"
+# LUMI_WORKER_STOP_MARGIN_SECONDS = 300
+# LUMI_WORKER_RENEW_SECONDS = 900
+# LUMI_WORKER_POLL_SECONDS = 2
