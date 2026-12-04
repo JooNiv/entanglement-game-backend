@@ -64,3 +64,12 @@ BATCH_INTERVAL_SECONDS = int(os.getenv("BATCH_INTERVAL_SECONDS", "10"))
 MAX_LEADERBOARD_SIZE = int(os.getenv("MAX_LEADERBOARD_SIZE", "100"))
 TRANSPILER_WORKERS = int(os.getenv("TRANSPILER_WORKERS", "2"))
 BATCH_MAX_CIRCUITS = int(os.getenv("BATCH_MAX_CIRCUITS", "100"))
+
+MAX_USERNAME_LENGTH = int(os.getenv("MAX_USERNAME_LENGTH", "32"))
+# Submissions per client IP per minute, 0 disables the limit
+SUBMIT_RATE_LIMIT_PER_MINUTE = int(os.getenv("SUBMIT_RATE_LIMIT_PER_MINUTE", "120"))
+# Number of reverse proxies that append to X-Forwarded-For, 1 on Rahti
+TRUSTED_PROXY_HOPS = int(os.getenv("TRUSTED_PROXY_HOPS", "0"))
+MAX_ACTIVE_TASKS = int(os.getenv("MAX_ACTIVE_TASKS", "1000"))
+TASK_RESULT_TTL_SECONDS = int(os.getenv("TASK_RESULT_TTL_SECONDS", "600"))
+CLEANUP_INTERVAL_SECONDS = int(os.getenv("CLEANUP_INTERVAL_SECONDS", "60"))
