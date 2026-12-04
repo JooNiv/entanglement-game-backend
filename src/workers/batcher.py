@@ -10,8 +10,6 @@ from src import config, state
 from src.config import BATCH_INTERVAL_SECONDS, BATCH_MAX_CIRCUITS, MAX_LEADERBOARD_SIZE
 from src.lumi_session import LumiSessionExpired
 from src.lumi_session import manager as lumi_manager
-from src.vlq_session import VLQSessionExpired
-from src.vlq_session import manager as vlq_manager
 
 
 async def batch_worker():
@@ -65,18 +63,15 @@ async def process_batch(batch, semaphore):
     async with semaphore:
         batch_size = len(batch)
         device = config.DEVICE
-        is_vlq = device == "vlq"
         is_hpc = device in backend_module.HPC_DEVICES
 
-        try:
-            if is_vlq:
-                vlq_manager.check_session()
-            elif is_hpc:
+        if is_hpc:
+            try:
                 lumi_manager.check_session()
-        except (VLQSessionExpired, LumiSessionExpired) as e:
-            # Keep the circuits queued until the admin re-authenticates
-            await requeue(batch, f"{device} session unavailable: {e}")
-            return
+            except LumiSessionExpired as e:
+                # Keep the circuits queued until the admin reconnects
+                await requeue(batch, f"{device} session unavailable: {e}")
+                return
 
         logging.info(f"Submitting sub-batch of {batch_size} circuits to backend.run")
 
@@ -113,8 +108,6 @@ async def process_batch(batch, semaphore):
             wait_until_running(
                 job, lambda: asyncio.run_coroutine_threadsafe(on_running(), loop)
             )
-            if is_vlq:
-                return job.result(timeout_secs=config.VLQ_JOB_TIMEOUT_SECONDS)
             return job.result()
 
         try:

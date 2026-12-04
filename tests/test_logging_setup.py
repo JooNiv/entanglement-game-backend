@@ -1,14 +1,11 @@
 import logging
 
 
-def test_app_logging_survives_qaas_import():
-    # iqm-pulla reconfigures logging on import; src.logging_setup must neutralise that
-    import qaas.client  # noqa: F401
-
+def test_app_logging_is_configured():
     import src.logging_setup
-    import src.vlq_session
+    import src.lumi_session  # noqa: F401
 
-    logger = logging.getLogger("src.vlq_session")
+    logger = logging.getLogger("src.lumi_session")
     assert not logger.disabled
     assert logger.getEffectiveLevel() <= logging.INFO
     assert src.logging_setup.handler in logging.getLogger().handlers

@@ -6,7 +6,6 @@ from src import config, state
 from src.backend import HPC_DEVICES, QubitMappingError, map_user_qubits
 from src.lumi_session import manager as lumi_manager
 from src.ratelimit import RateLimiter
-from src.vlq_session import manager as vlq_manager
 
 router = APIRouter()
 submit_limiter = RateLimiter(config.SUBMIT_RATE_LIMIT_PER_MINUTE)
@@ -60,11 +59,6 @@ async def submit(job: dict, request: Request):
     if state.PAUSED:
         raise HTTPException(
             status_code=503, detail="Job submission is currently paused"
-        )
-    if config.DEVICE == "vlq" and not vlq_manager.is_ready:
-        raise HTTPException(
-            status_code=503,
-            detail="VLQ session expired, ask the admin to re-authenticate",
         )
     if config.DEVICE in HPC_DEVICES and not lumi_manager.is_ready:
         raise HTTPException(

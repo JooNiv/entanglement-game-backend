@@ -2,9 +2,6 @@ FROM python:3.12-slim
 
 COPY --from=ghcr.io/astral-sh/uv:0.11.19 /uv /uvx /bin/
 
-# py4lexis depends on a package installed from a git URL
-RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
-
 # ensure uv can write its cache dir
 RUN mkdir -p /.cache/uv && chmod 0777 /.cache/uv
 

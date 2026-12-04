@@ -9,7 +9,7 @@ import src.logging_setup  # noqa: F401
 from src import backend
 from src.config import TRANSPILER_WORKERS
 from src.lumi_session import manager as lumi_manager
-from src.routes import admin, device, leaderboard, lumi, submit, vlq, ws
+from src.routes import admin, device, leaderboard, lumi, submit, ws
 from src.workers import batcher, cleanup, idle, transpiler
 
 
@@ -47,5 +47,4 @@ app.include_router(submit.router)
 app.include_router(ws.router)
 app.include_router(device.router)
 app.include_router(leaderboard.router)
-app.include_router(vlq.router)
 app.include_router(lumi.router)

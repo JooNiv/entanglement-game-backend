@@ -11,12 +11,6 @@ except Exception:
 
 DEVICE = os.getenv("DEVICE") or "simulator"
 
-# Defaults for the VLQ authentication form in the admin panel
-LEXIS_PROJECT = os.getenv("LEXIS_PROJECT", "")
-LEXIS_RESOURCE = os.getenv("LEXIS_RESOURCE", "VLQ-FI")
-# qaas waits for its backend init job without a time limit, so we stop waiting after this
-VLQ_CONNECT_TIMEOUT_SECONDS = int(os.getenv("VLQ_CONNECT_TIMEOUT_SECONDS", "600"))
-
 # LUMI (Q50, Q20) through FireCREST. The admin pastes a FireCREST token in the admin panel.
 FIRECREST_URL = os.getenv("FIRECREST_URL", "https://api.lumi.csc.fi/v1")
 FIRECREST_SYSTEM = os.getenv("FIRECREST_SYSTEM", "lumi")
@@ -51,10 +45,9 @@ ADMIN_USER = os.getenv("ADMIN_USER", "admin")
 ADMIN_PASS = os.getenv("ADMIN_PASS", "secret")
 
 SHOTS = int(os.getenv("SHOTS", "1000"))
-VLQ_JOB_TIMEOUT_SECONDS = int(os.getenv("VLQ_JOB_TIMEOUT_SECONDS", "600"))
 MAX_CONCURRENT_JOBS = int(os.getenv("MAX_CONCURRENT_JOBS", "2"))
 
-# Inactivity: pause the game, then end the VLQ and LUMI sessions (switching to the simulator) when
+# Inactivity: pause the game, then end the LUMI session (switching to the simulator) when
 # no circuits have been submitted for this long. Submissions, device changes and resuming reset the timer.
 IDLE_PAUSE_SECONDS = int(os.getenv("IDLE_PAUSE_SECONDS", "1200"))
 IDLE_END_SESSION_SECONDS = int(os.getenv("IDLE_END_SESSION_SECONDS", "3600"))

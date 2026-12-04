@@ -42,18 +42,15 @@ class HPCDevice:
 
 
 # Module-level state
-backend = None  # will hold a qaas QBackendIQM (VLQ), HPCDevice (LUMI) or IQMFakeAphrodite instance
+backend = None  # will hold a HPCDevice (LUMI) or IQMFakeAphrodite instance
 _simulator = None
 _hpc_backends = {}  # device name -> HPCDevice, once its layout has been loaded
-_vlq_backend = (
-    None  # last connected VLQ backend, kept so the admin can switch back to it
-)
 
 
 def init_backend(test: bool | None = None) -> None:
     """
     Initialize the module-level backend. The app always starts on the simulator;
-    VLQ is enabled once an admin authenticates (see src/vlq_session.py).
+    LUMI devices are enabled once an admin connects (see src/lumi_session.py).
     """
     if test is not None:
         config.TEST = test
@@ -68,23 +65,6 @@ def use_simulator() -> None:
     config.DEVICE = "simulator"
     state.mark_activity()
     logger.info("Using simulator backend")
-
-
-def use_vlq(qbackend) -> None:
-    global backend, _vlq_backend
-    _vlq_backend = qbackend
-    backend = qbackend
-    config.DEVICE = "vlq"
-    state.mark_activity()
-    logger.info("Using VLQ backend")
-
-
-def clear_vlq() -> None:
-    """Forget the VLQ backend and fall back to the simulator if it was active."""
-    global _vlq_backend
-    _vlq_backend = None
-    if config.DEVICE == "vlq":
-        use_simulator()
 
 
 def register_hpc(device: str, hpc_device: HPCDevice) -> None:
@@ -128,10 +108,6 @@ def set_device(device: str) -> dict:
     """
     if device == "simulator":
         use_simulator()
-    elif device == "vlq":
-        if _vlq_backend is None:
-            return {"device": config.DEVICE, "error": "Authenticate VLQ first"}
-        use_vlq(_vlq_backend)
     elif device in HPC_DEVICES:
         if device not in _hpc_backends:
             return {"device": config.DEVICE, "error": f"{device} layout not loaded"}
@@ -143,16 +119,10 @@ def set_device(device: str) -> dict:
 
 
 def transpile_for_backend(circuit, layout):
-    """Transpile a circuit for the current backend with the given initial layout.
-
-    qaas backends provide their own transpile, which handles the VLQ star
-    topology (MOVE routing through the resonator).
-    """
+    """Transpile a circuit for the current backend with the given initial layout."""
     b = get_backend()
     if isinstance(b, HPCDevice):
         return transpile(circuit, target=b.target, initial_layout=layout)
-    if hasattr(b, "transpile"):
-        return b.transpile(circuit, initial_layout=layout)
     return transpile(circuit, backend=b, initial_layout=layout)
 
 

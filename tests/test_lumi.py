@@ -25,7 +25,9 @@ def http_error(code):
 
 
 def make_token(lifetime=86400):
-    return jwt.encode({"exp": int(time.time()) + lifetime}, "secret", algorithm="HS256")
+    return jwt.encode(
+        {"exp": int(time.time()) + lifetime}, "test-signing-key" * 2, algorithm="HS256"
+    )
 
 
 class FakeFirecrest:
