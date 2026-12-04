@@ -22,6 +22,7 @@ def verify_admin(credentials: HTTPBasicCredentials):
 @router.post("/login")
 def admin_login(credentials: HTTPBasicCredentials = Depends(security)):
     verify_admin(credentials)
+    state.prune_tokens()
     token = secrets.token_hex(16)
     state.TOKENS[token] = time.time() + 3600 * 4  # expires in 4 hours
     return {"token": token}
@@ -33,6 +34,7 @@ def require_token(x_token: str = Header(None)):
     if x_token not in state.TOKENS:
         raise HTTPException(status_code=401)
     if state.TOKENS[x_token] < time.time():
+        del state.TOKENS[x_token]
         raise HTTPException(status_code=401, detail="Token expired")
     return True
 
@@ -40,3 +42,9 @@ def require_token(x_token: str = Header(None)):
 @router.post("/check_token")
 def check_token(_: bool = Depends(require_token)):
     return {"status": "valid"}
+
+
+@router.post("/logout")
+def admin_logout(x_token: str = Header(None), _: bool = Depends(require_token)):
+    state.TOKENS.pop(x_token, None)
+    return {"status": "logged out"}
