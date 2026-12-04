@@ -83,6 +83,7 @@ class LumiSessionManager:
 
         self.state = "idle"  # idle | connecting | ready | failed | expired
         self.account = config.SLURM_ACCOUNT
+        self.partition = config.SLURM_PARTITION
         self.username = None
         self.workdir = None
         self.runner = None
@@ -123,13 +124,20 @@ class LumiSessionManager:
         if not self.is_ready:
             raise LumiSessionExpired("No active LUMI session")
 
-    async def connect(self, token: str, account: str) -> dict:
+    async def connect(
+        self, token: str, account: str, partition: str | None = None
+    ) -> dict:
         token = (token or "").strip()
         account = (account or "").strip()
+        partition = (partition or config.SLURM_PARTITION).strip()
         if self.state == "connecting":
             raise RuntimeError("A LUMI connection is already in progress")
         if not lumi_jobs.valid_account(account):
             raise ValueError("Invalid Slurm project")
+        if partition not in config.SLURM_PARTITIONS:
+            raise ValueError(
+                f"Invalid Slurm partition, choose one of {', '.join(config.SLURM_PARTITIONS)}"
+            )
         exp = _jwt_claims(token).get("exp")
         if not exp:
             raise ValueError("That doesn't look like a FireCREST access token")
@@ -190,18 +198,28 @@ class LumiSessionManager:
         self._client = client
         self._token = token
         self.account = account
+        self.partition = partition
         self.username = username
         self.workdir = workdir
         self.runner = runner
         self.state = "ready"
         self.connected_at = time.time()
-        logger.info(f"Connected to LUMI as {username} ({account}), work dir {workdir}")
+        logger.info(
+            f"Connected to LUMI as {username} ({account}, {partition}), work dir {workdir}"
+        )
         if old_client is not None:
             await old_client.close_session()
         # Workers keep running on LUMI while the token is renewed; pick them up again
         for device, worker in list(self._workers.items()):
-            if worker.dir.startswith(f"{workdir}/") and worker.account == account:
+            same_session = (
+                worker.dir.startswith(f"{workdir}/") and worker.account == account
+            )
+            if same_session and worker.partition == partition:
                 worker.start()
+            elif same_session:
+                logger.info(f"Stopping the {device} worker in {worker.partition}")
+                del self._workers[device]
+                await worker.stop()
             else:
                 logger.warning(f"Leaving the {device} worker of the previous session")
                 del self._workers[device]
@@ -267,7 +285,7 @@ class LumiSessionManager:
                 command=command,
                 extra_args=extra_args,
                 account=self.account,
-                partition=config.SLURM_PARTITION,
+                partition=self.partition,
                 time_limit=config.SLURM_TIME,
                 poll_seconds=config.LUMI_JOB_POLL_SECONDS,
                 timeout_seconds=config.LUMI_JOB_TIMEOUT_SECONDS,
@@ -293,6 +311,7 @@ class LumiSessionManager:
                 directory=f"{self.workdir}/workers/{device}-{uuid.uuid4().hex[:8]}",
                 runner=self.runner,
                 account=self.account,
+                partition=self.partition,
                 is_active=lambda: device in (config.DEVICE, self._pending_device),
                 on_auth_error=lambda: self._mark_expired(
                     "FireCREST rejected the token, paste a new one"
@@ -418,6 +437,8 @@ class LumiSessionManager:
             "state": self.state,
             "device": config.DEVICE,
             "account": self.account,
+            "partition": self.partition,
+            "partitions": list(config.SLURM_PARTITIONS),
             "username": self.username,
             "workdir": self.workdir,
             "error": self.error,

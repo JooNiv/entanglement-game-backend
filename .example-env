@@ -26,6 +26,7 @@ ADMIN_PASS = "1234"
 
 # LUMI / FireCREST
 # FIRECREST_URL = "https://api.lumi.csc.fi/v1"
+# Default partition in the admin panel, q_fiqci or small
 # SLURM_PARTITION = "q_fiqci"
 # SLURM_TIME = "00:15:00"
 # FIRECREST_WORKDIR = "/scratch/{account}/{user}/entanglement-game"

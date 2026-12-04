@@ -41,6 +41,7 @@ class DeviceWorker:
         directory: str,
         runner: str,
         account: str,
+        partition: str,
         is_active,
         on_auth_error,
     ):
@@ -49,6 +50,7 @@ class DeviceWorker:
         self.dir = directory
         self.runner = runner
         self.account = account
+        self.partition = partition
         self._is_active = is_active  # () -> bool: whether the game uses this device
         self._on_auth_error = on_auth_error
         self.serve_seconds = (
@@ -233,7 +235,7 @@ class DeviceWorker:
                 str(self.serve_seconds),
             ],
             account=self.account,
-            partition=config.SLURM_PARTITION,
+            partition=self.partition,
             time_limit=config.LUMI_WORKER_TIME,
             job_name="entanglement-game-serve",
         )

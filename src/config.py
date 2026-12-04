@@ -18,6 +18,8 @@ FIRECREST_SYSTEM = os.getenv("FIRECREST_SYSTEM", "lumi")
 FIRECREST_API_VERSION = os.getenv("FIRECREST_API_VERSION", "")
 # Default for the Slurm project field in the admin panel, e.g. project_462000xxx
 SLURM_ACCOUNT = os.getenv("SLURM_ACCOUNT", "")
+# Partitions the admin can choose from when connecting, and the default
+SLURM_PARTITIONS = ("q_fiqci", "small")
 SLURM_PARTITION = os.getenv("SLURM_PARTITION", "q_fiqci")
 SLURM_TIME = os.getenv("SLURM_TIME", "00:15:00")
 # Where jobs run on LUMI; {account} and {user} are filled in on connect

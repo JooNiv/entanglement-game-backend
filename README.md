@@ -49,7 +49,7 @@ The backend starts on a local simulator (`IQMFakeAphrodite`). Real runs go to Q5
 
 ## Q50 and Q20 on LUMI
 
-VTT Q50 and Aalto Q20 are reached through LUMI's FireCREST API (`pyfirecrest`). Jobs run in the `q_fiqci` partition.
+VTT Q50 and Aalto Q20 are reached through LUMI's FireCREST API (`pyfirecrest`). Jobs run in the Slurm partition chosen when connecting, `q_fiqci` (default, `SLURM_PARTITION`) or `small`. Changing the partition means reconnecting; this stops the workers running in the old partition.
 
 1. Get a FireCREST access token from MyCSC (https://my.csc.fi/firecrest-token, valid 24 h).
 2. In the admin panel, paste the token, enter the Slurm project (e.g. `project_462000xxx`) and click Connect. The backend checks the token, creates the work dir (`FIRECREST_WORKDIR`, default `/scratch/<project>/<user>/entanglement-game`) and uploads `remote/bell_runner.py` there.

@@ -11,7 +11,9 @@ router = APIRouter(prefix="/lumi")
 @router.post("/auth/connect")
 async def connect(body: dict, _: bool = Depends(require_token)):
     try:
-        return await lumi_manager.connect(body.get("token"), body.get("account"))
+        return await lumi_manager.connect(
+            body.get("token"), body.get("account"), body.get("partition")
+        )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except RuntimeError as e:

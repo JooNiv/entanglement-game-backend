@@ -184,8 +184,8 @@ def per_batch_jobs(monkeypatch):
     monkeypatch.setattr(config, "LUMI_WORKER", False)
 
 
-def connect(manager, account="project_1", token=None):
-    return asyncio.run(manager.connect(token or make_token(), account))
+def connect(manager, account="project_1", token=None, partition=None):
+    return asyncio.run(manager.connect(token or make_token(), account, partition))
 
 
 def test_connect_checks_token_and_uploads_runner(lumi):
@@ -301,6 +301,44 @@ def test_worker_runs_batches(lumi):
     assert not fake.local(worker.dir).exists()
 
 
+def test_chosen_partition_is_used_for_jobs(lumi, per_batch_jobs):
+    manager, fake = lumi
+    assert connect(manager)["partition"] == "q_fiqci"
+    status = connect(manager, partition="small")
+    assert status["partition"] == "small"
+    assert status["partitions"] == ["q_fiqci", "small"]
+
+    asyncio.run(manager.run_bell_batch("q20", [[1, 2]], 100))
+
+    assert "#SBATCH --partition=small" in fake.scripts[0]
+    assert fake.submits[0]["partition"] == "small"
+
+
+def test_unknown_partition_is_rejected(lumi):
+    manager, _ = lumi
+    with pytest.raises(ValueError, match="Invalid Slurm partition"):
+        connect(manager, partition="standard-g")
+    assert manager.state == "idle"
+
+
+def test_reconnecting_with_another_partition_replaces_the_worker(lumi):
+    manager, fake = lumi
+    connect(manager)
+    asyncio.run(manager.run_bell_batch("q20", [[1, 2]], 100))
+    old = manager._workers["q20"]
+    assert "#SBATCH --partition=q_fiqci" in fake.scripts[0]
+
+    connect(manager, partition="small")
+    assert "q20" not in manager._workers
+    assert fake.cancelled == ["100"]
+    assert not fake.local(old.dir).exists()
+
+    asyncio.run(manager.run_bell_batch("q20", [[1, 2]], 100))
+    assert manager._workers["q20"].partition == "small"
+    assert "#SBATCH --partition=small" in fake.scripts[-1]
+    asyncio.run(manager.logout())
+
+
 def test_worker_reports_batches_running_once_iqm_runs_them(lumi):
     _, fake = lumi
     worker = lumi_worker.DeviceWorker(
@@ -309,6 +347,7 @@ def test_worker_reports_batches_running_once_iqm_runs_them(lumi):
         directory="/scratch/p/u/workers/q50-1",
         runner="/scratch/p/u/bell_runner.py",
         account="project_1",
+        partition="q_fiqci",
         is_active=lambda: True,
         on_auth_error=lambda: None,
     )
