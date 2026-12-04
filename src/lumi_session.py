@@ -5,14 +5,16 @@ the admin panel. The token is only kept in memory. On connect the backend checks
 token, creates the work dir on LUMI and uploads remote/bell_runner.py there.
 
 Selecting a device loads its qubit layout, from a local cache or by running the
-runner's `architecture` command in a Slurm job. Game circuits are run as Slurm jobs
-that only receive qubit numbers (see src/lumi_jobs.py).
+runner's `architecture` command in a Slurm job, and starts the device's worker job.
+Game circuits are run by the worker (see src/lumi_worker.py), or with LUMI_WORKER=0 as
+one Slurm job per batch (see src/lumi_jobs.py). Either way only qubit numbers are sent.
 """
 
 import asyncio
 import json
 import logging
 import time
+import uuid
 from pathlib import Path
 
 import jwt
@@ -21,6 +23,7 @@ from firecrest.v2 import AsyncFirecrest
 
 import src.backend as backend_module
 from src import config, lumi_jobs
+from src.lumi_worker import DeviceWorker
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +79,7 @@ class LumiSessionManager:
         self._tasks = set()
         self._layouts = {}  # device -> layout dict
         self._pending_device = None  # device to switch to once its layout is loaded
+        self._workers = {}  # device -> DeviceWorker
 
         self.state = "idle"  # idle | connecting | ready | failed | expired
         self.account = config.SLURM_ACCOUNT
@@ -194,9 +198,17 @@ class LumiSessionManager:
         logger.info(f"Connected to LUMI as {username} ({account}), work dir {workdir}")
         if old_client is not None:
             await old_client.close_session()
+        # Workers keep running on LUMI while the token is renewed; pick them up again
+        for device, worker in list(self._workers.items()):
+            if worker.dir.startswith(f"{workdir}/") and worker.account == account:
+                worker.start()
+            else:
+                logger.warning(f"Leaving the {device} worker of the previous session")
+                del self._workers[device]
         return self.status()
 
     async def logout(self) -> None:
+        await self.stop_workers()
         self._generation += 1
         client = self._client
         self._client = None
@@ -271,16 +283,55 @@ class LumiSessionManager:
             for job_id in job_ids:
                 self.active_jobs.pop(job_id, None)
 
+    def _worker(self, device: str) -> DeviceWorker:
+        """The device's worker, started if it isn't running."""
+        worker = self._workers.get(device)
+        if worker is None:
+            worker = self._workers[device] = DeviceWorker(
+                get_client=lambda: self._client,
+                device=device,
+                directory=f"{self.workdir}/workers/{device}-{uuid.uuid4().hex[:8]}",
+                runner=self.runner,
+                account=self.account,
+                is_active=lambda: device in (config.DEVICE, self._pending_device),
+                on_auth_error=lambda: self._mark_expired(
+                    "FireCREST rejected the token, paste a new one"
+                ),
+            )
+        worker.start()
+        return worker
+
+    async def stop_workers(self) -> None:
+        workers = list(self._workers.values())
+        self._workers.clear()
+        for worker in workers:
+            await worker.stop()
+
     async def run_bell_batch(
-        self, device: str, pairs: list[list[int]], shots: int
+        self, device: str, pairs: list[list[int]], shots: int, on_running=None
     ) -> list[dict]:
-        """Run Bell circuits on the given user-facing qubit pairs; returns counts in order."""
-        result = await self._run_job(
-            device,
-            "run",
-            ["--pairs", json.dumps(pairs), "--shots", str(shots)],
-            circuits=len(pairs),
-        )
+        """Run Bell circuits on the given user-facing qubit pairs; returns counts in order.
+
+        `await on_running()` is called once the IQM job reports RUNNING. Only the worker can
+        tell, so it isn't called with LUMI_WORKER=0.
+        """
+        if config.LUMI_WORKER:
+            self.check_session()
+            gen = self._generation
+            try:
+                result = await self._worker(device).run(pairs, shots, on_running)
+            except FirecrestException as exc:
+                if lumi_jobs.is_auth_error(exc) and gen == self._generation:
+                    self._mark_expired("FireCREST rejected the token, paste a new one")
+                    raise LumiSessionExpired(str(exc)) from exc
+                raise
+        else:
+            result = await self._run_job(
+                device,
+                "run",
+                ["--pairs", json.dumps(pairs), "--shots", str(shots)],
+                circuits=len(pairs),
+            )
         for slot, error in (result.get("pair_errors") or {}).items():
             logger.warning(f"LUMI pair {slot} failed: {error}")
         return result["counts"]
@@ -311,6 +362,9 @@ class LumiSessionManager:
     async def select_device(self, device: str) -> dict:
         """Switch to a LUMI device, loading its layout first if needed."""
         self.check_session()
+        if config.LUMI_WORKER:
+            # Get the worker through the queue while the layout loads
+            self._worker(device)
         if self._load_cached_layout(device) is not None:
             self._pending_device = None
             backend_module.use_hpc(device)
@@ -373,6 +427,9 @@ class LumiSessionManager:
             "active_jobs": [
                 {"job_id": job_id, **job} for job_id, job in self.active_jobs.items()
             ],
+            "workers": {
+                device: worker.status() for device, worker in self._workers.items()
+            },
         }
 
 
