@@ -106,6 +106,49 @@ def render_script(
     )
 
 
+def seconds(time_limit: str) -> int:
+    """Seconds in a Slurm HH:MM:SS time limit."""
+    hours, minutes, secs = (int(part) for part in time_limit.split(":"))
+    return hours * 3600 + minutes * 60 + secs
+
+
+async def submit_runner_job(
+    client,
+    *,
+    system: str,
+    job_dir: str,
+    runner: str,
+    device: str,
+    args: list[str],
+    account: str,
+    partition: str,
+    time_limit: str,
+    job_name: str,
+) -> str:
+    """Submit a Slurm job that runs bell_runner.py with `args` in `job_dir`; returns the job id."""
+    script = render_script(
+        job_dir=job_dir,
+        runner=runner,
+        device=device,
+        args=args,
+        account=account,
+        partition=partition,
+        time_limit=time_limit,
+        job_name=job_name,
+    )
+    await client.mkdir(system, job_dir, create_parents=True)
+    resp = await client.submit(
+        system,
+        working_dir=job_dir,
+        script_str=script,
+        account=account,
+        partition=partition,
+    )
+    job_id = str(resp["jobId"])
+    logger.info(f"Submitted LUMI job {job_id} ({args[0]} on {device}) in {job_dir}")
+    return job_id
+
+
 def parse_state(jobs: list) -> str:
     """Slurm state of the first job in a FireCREST job_info response."""
     if not jobs:
@@ -123,7 +166,7 @@ def parse_state(jobs: list) -> str:
     return (str(state or "PENDING").split() or ["PENDING"])[0].upper()
 
 
-async def _tail(client, system: str, path: str) -> str:
+async def tail(client, system: str, path: str) -> str:
     try:
         res = await client.tail(system, path, num_lines=20)
     except Exception:
@@ -159,28 +202,25 @@ async def run_runner_job(
     FireCREST errors (including auth errors) propagate.
     """
     job_dir = f"{workdir}/jobs/{uuid.uuid4().hex}"
-    args = [command, "--device", device, *extra_args, "--out", f"{job_dir}/result.json"]
-    script = render_script(
+    job_id = await submit_runner_job(
+        client,
+        system=system,
         job_dir=job_dir,
         runner=runner,
         device=device,
-        args=args,
+        args=[
+            command,
+            "--device",
+            device,
+            *extra_args,
+            "--out",
+            f"{job_dir}/result.json",
+        ],
         account=account,
         partition=partition,
         time_limit=time_limit,
         job_name=f"entanglement-game-{command}",
     )
-
-    await client.mkdir(system, job_dir, create_parents=True)
-    resp = await client.submit(
-        system,
-        working_dir=job_dir,
-        script_str=script,
-        account=account,
-        partition=partition,
-    )
-    job_id = str(resp["jobId"])
-    logger.info(f"Submitted LUMI job {job_id} ({command} on {device}) in {job_dir}")
 
     state = "PENDING"
     if on_update:
@@ -217,7 +257,7 @@ async def run_runner_job(
     except FirecrestException as exc:
         if is_auth_error(exc):
             raise
-        stderr = await _tail(client, system, f"{job_dir}/stderr.log")
+        stderr = await tail(client, system, f"{job_dir}/stderr.log")
         raise LumiJobError(
             f"LUMI job {job_id} ended {state} without a result. stderr: {stderr[-1500:]}"
         ) from exc
