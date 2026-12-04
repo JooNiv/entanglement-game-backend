@@ -72,3 +72,9 @@ The token is kept in memory only. When it expires (5 minutes before its real exp
 ## Inactivity
 
 If no circuits are submitted for `IDLE_PAUSE_SECONDS` (default 20 min) the game is paused. After `IDLE_END_SESSION_SECONDS` (default 1 h) the VLQ and LUMI sessions are also ended, which switches the backend to the simulator. Submissions, device changes and resuming the game reset the timer.
+
+## Abuse limits
+
+`/submit` accepts at most `SUBMIT_RATE_LIMIT_PER_MINUTE` circuits per client IP per minute (default 120, 0 turns it off) and answers 429 above that. Players on the same network, such as venue Wi-Fi, share one IP, so keep the limit generous for events. Behind a reverse proxy the backend only sees the proxy's IP, so set `TRUSTED_PROXY_HOPS` to the number of proxies in front of it (1 on Rahti). The client IP is then taken from that position counted from the end of `X-Forwarded-For`, which the proxies append to; entries further left come from the client and can be faked. Don't use uvicorn's `FORWARDED_ALLOW_IPS="*"` for this: it takes the leftmost entry. On Rahti this relies on the route keeping the default forwarded header policy (Append).
+
+At most `MAX_ACTIVE_TASKS` circuits (default 1000) can be waiting or running at once; further submissions get 503. Usernames must be at most `MAX_USERNAME_LENGTH` characters (default 32). Results and circuit images of finished circuits are dropped after `TASK_RESULT_TTL_SECONDS` (default 10 min).
