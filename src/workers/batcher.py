@@ -219,6 +219,7 @@ async def dispatch_results(batch, results_list):
         tid = t["task_id"]
         result = results_list[i] if i < len(results_list) else {}
         state.pending_results[tid] = result
+        state.finish_task(tid)
 
         # Send done to connected websocket if present
         ws = state.connected.get(tid)
