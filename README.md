@@ -63,7 +63,9 @@ VTT Q50 and Aalto Q20 are reached through LUMI's FireCREST API (`pyfirecrest`). 
 2. In the admin panel, paste the token, enter the Slurm project (e.g. `project_462000xxx`) and click Connect. The backend checks the token, creates the work dir (`FIRECREST_WORKDIR`, default `/scratch/<project>/<user>/entanglement-game`) and uploads `remote/bell_runner.py` there.
 3. Select Q50 or Q20. The first time, the backend runs a short Slurm job that fetches the device's qubit layout; it is cached in `LAYOUT_CACHE_DIR` and can be refreshed from the panel.
 
-Each batch of games is one Slurm job. Only the qubit numbers are sent: the runner builds, transpiles and runs the Bell circuits on LUMI with the `fiqci-vtt-qiskit` module and writes the counts to `result.json`, which the backend reads back. Job directories are removed after successful jobs and kept after failed ones for debugging.
+Selecting a device also starts its worker: a Slurm job (`LUMI_WORKER_TIME`, default 2 h) that runs `bell_runner.py serve`, loading the `fiqci-vtt-qiskit` module and the IQM backend once. Each batch of games is uploaded to the worker's inbox on LUMI (`<work dir>/workers/<device>-<id>/`); the worker runs all waiting batches in one IQM job and writes the counts to its outbox, which the backend polls through FireCREST. Only the qubit numbers are sent; the runner builds and transpiles the Bell circuits itself. While the device is in use, the next worker is submitted `LUMI_WORKER_RENEW_SECONDS` (default 15 min) before the current one stops, so the handover doesn't wait for the queue. Logging out (also after inactivity) cancels the workers. If a worker fails, its batches fail with its `stderr.log` and the next batch starts a new one; the worker directory is then kept for debugging.
+
+With `LUMI_WORKER=0` each batch is instead its own Slurm job that writes `result.json`. Job directories are removed after successful jobs and kept after failed ones for debugging.
 
 The token is kept in memory only. When it expires (5 minutes before its real expiry), submissions are rejected with 503 until a new token is pasted.
 
