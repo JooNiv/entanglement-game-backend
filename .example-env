@@ -24,6 +24,14 @@ ADMIN_PASS = "1234"
 # Set to DEBUG to log qaas/HEAppE job states (e.g. while connecting to VLQ)
 # QPROVIDER_LOGLEVEL = INFO
 
+# Submission limits, see Abuse limits in the README
+# MAX_USERNAME_LENGTH = 32
+# SUBMIT_RATE_LIMIT_PER_MINUTE = 120
+# MAX_ACTIVE_TASKS = 1000
+# TASK_RESULT_TTL_SECONDS = 600
+# Set to 1 on Rahti so the rate limit sees client IPs
+# TRUSTED_PROXY_HOPS = 0
+
 # LUMI / FireCREST
 # FIRECREST_URL = "https://api.lumi.csc.fi/v1"
 # SLURM_PARTITION = "q_fiqci"
