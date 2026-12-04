@@ -96,43 +96,54 @@ async def transpile_circuit(task_id, username, q1, q2):
     return transpiled
 
 
+async def report_failure(task_id):
+    state.pending_results[task_id] = {}
+    state.finish_task(task_id)
+    ws = state.connected.get(task_id)
+    if ws:
+        try:
+            await ws.send_json(
+                {
+                    "status": "done",
+                    "result": {},
+                    "error": "Transpilation failed",
+                }
+            )
+            await ws.close()
+        except Exception as e:
+            logging.info(f"Could not send transpile failure to {task_id}: {e}")
+
+
+async def handle_task(task):
+    task_id = task["task_id"]
+    try:
+        transpiled = await transpile_circuit(
+            task_id, task["username"], task["q1"], task["q2"]
+        )
+    except Exception:
+        await report_failure(task_id)
+        return
+
+    # Add the transpiled circuit to the batch for periodic execution
+    await add_to_batch(
+        task_id,
+        task["username"],
+        task["q1"],
+        task["q2"],
+        task["qb1"],
+        task["qb2"],
+        transpiled,
+    )
+
+
 async def transpile_worker():
     while True:
         task = await state.transpile_queue.get()
-
-        task_id = task["task_id"]
-
         try:
-            transpiled = await transpile_circuit(
-                task_id, task.get("username"), task["q1"], task["q2"]
-            )
-        except Exception:
-            # Don't let one bad circuit kill the worker; report an empty result to the player
-            state.pending_results[task_id] = {}
-            ws = state.connected.get(task_id)
-            if ws:
-                try:
-                    await ws.send_json(
-                        {
-                            "status": "done",
-                            "result": {},
-                            "error": "Transpilation failed",
-                        }
-                    )
-                    await ws.close()
-                except Exception as e:
-                    logging.info(f"Could not send transpile failure to {task_id}: {e}")
+            await handle_task(task)
+        except Exception as e:
+            # Don't let one bad task kill the worker
+            logging.exception(f"Handling task {task.get('task_id')} failed: {e}")
+            state.finish_task(task.get("task_id"))
+        finally:
             state.transpile_queue.task_done()
-            continue
-
-        # Add the transpiled circuit to the batch for periodic execution
-        await add_to_batch(
-            task_id,
-            task.get("username"),
-            task["q1"],
-            task["q2"],
-            task["qb1"],
-            task["qb2"],
-            transpiled,
-        )
-        state.transpile_queue.task_done()
