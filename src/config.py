@@ -34,6 +34,16 @@ LUMI_JOB_POLL_SECONDS = float(os.getenv("LUMI_JOB_POLL_SECONDS", "3"))
 LUMI_JOB_TIMEOUT_SECONDS = int(os.getenv("LUMI_JOB_TIMEOUT_SECONDS", "1800"))
 # Keep job directories on LUMI after successful jobs (failed jobs are always kept)
 LUMI_KEEP_JOB_DIRS = os.getenv("LUMI_KEEP_JOB_DIRS", "0") == "1"
+# Run game circuits in a long-lived worker job per device (src/lumi_worker.py) instead of one job per batch
+LUMI_WORKER = os.getenv("LUMI_WORKER", "1") == "1"
+LUMI_WORKER_TIME = os.getenv("LUMI_WORKER_TIME", "02:00:00")
+# The worker stops taking batches this long before its time limit, so the last one can finish
+LUMI_WORKER_STOP_MARGIN_SECONDS = int(
+    os.getenv("LUMI_WORKER_STOP_MARGIN_SECONDS", "300")
+)
+# Submit the next worker this long before the current one stops, so it has time to get through the queue
+LUMI_WORKER_RENEW_SECONDS = int(os.getenv("LUMI_WORKER_RENEW_SECONDS", "900"))
+LUMI_WORKER_POLL_SECONDS = float(os.getenv("LUMI_WORKER_POLL_SECONDS", "2"))
 # Local cache of the device layouts fetched from LUMI
 LAYOUT_CACHE_DIR = os.getenv("LAYOUT_CACHE_DIR", "data")
 
