@@ -1,5 +1,9 @@
 import asyncio
 import logging
+import time
+
+from qiskit.providers import JobStatus
+from qiskit.providers.jobstatus import JOB_FINAL_STATES
 
 import src.backend as backend_module
 from src import config, state
@@ -76,16 +80,9 @@ async def process_batch(batch, semaphore):
 
         logging.info(f"Submitting sub-batch of {batch_size} circuits to backend.run")
 
-        # Mark each task as executing and try to notify connected websockets
-        for t in batch:
-            tid = t["task_id"]
-            state.pending_statuses.setdefault(tid, []).append({"status": "executing"})
-            ws = state.connected.get(tid)
-            if ws:
-                try:
-                    await ws.send_json({"status": "executing"})
-                except Exception as e:
-                    logging.info(f"Could not send 'executing' to {tid}: {e}")
+        # Players see their circuits as queued until the quantum computer reports the job RUNNING
+        async def on_running():
+            await mark_executing(batch)
 
         # Read the backend now so a backend from a new login is picked up
         backend = backend_module.backend
@@ -95,7 +92,7 @@ async def process_batch(batch, semaphore):
             pairs = [[t["qb1"], t["qb2"]] for t in batch]
             try:
                 results_list = await lumi_manager.run_bell_batch(
-                    device, pairs, config.SHOTS
+                    device, pairs, config.SHOTS, on_running=on_running
                 )
             except LumiSessionExpired as e:
                 await requeue(batch, f"LUMI session expired: {e}")
@@ -109,9 +106,13 @@ async def process_batch(batch, semaphore):
 
         # Prepare list of transpiled circuits
         circuits = [t["transpiled"] for t in batch]
+        loop = asyncio.get_running_loop()
 
         def run():
             job = backend.run(circuits, shots=config.SHOTS)
+            wait_until_running(
+                job, lambda: asyncio.run_coroutine_threadsafe(on_running(), loop)
+            )
             if is_vlq:
                 return job.result(timeout_secs=config.VLQ_JOB_TIMEOUT_SECONDS)
             return job.result()
@@ -128,6 +129,39 @@ async def process_batch(batch, semaphore):
 
         await dispatch_results(batch, results_list)
         logging.info(f"Finished sub-batched run for {batch_size} circuits")
+
+
+def wait_until_running(job, on_running, poll_seconds=1.0):
+    """Block until job.status() reports RUNNING, then call on_running().
+
+    Returns without calling it if the job reaches a final state first (e.g. it ran between
+    two polls) or its status can't be read; job.result() then still waits for the job.
+    """
+    while True:
+        try:
+            status = job.status()
+        except Exception as e:
+            logging.warning(f"Could not get the job status: {e}")
+            return
+        if status == JobStatus.RUNNING:
+            on_running()
+            return
+        if status in JOB_FINAL_STATES:
+            return
+        time.sleep(poll_seconds)
+
+
+async def mark_executing(batch):
+    """Tell the batch's players that their circuits are running on the quantum computer."""
+    for t in batch:
+        tid = t["task_id"]
+        state.pending_statuses.setdefault(tid, []).append({"status": "executing"})
+        ws = state.connected.get(tid)
+        if ws:
+            try:
+                await ws.send_json({"status": "executing"})
+            except Exception as e:
+                logging.info(f"Could not send 'executing' to {tid}: {e}")
 
 
 async def requeue(batch, reason):
