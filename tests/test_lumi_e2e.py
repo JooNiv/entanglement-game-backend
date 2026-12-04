@@ -17,6 +17,7 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setattr(lumi_session, "AsyncFirecrest", lambda **kwargs: fake)
     monkeypatch.setattr(config, "LAYOUT_CACHE_DIR", str(tmp_path / "cache"))
     monkeypatch.setattr(config, "LUMI_JOB_POLL_SECONDS", 0)
+    monkeypatch.setattr(config, "LUMI_WORKER_POLL_SECONDS", 0.1)
     monkeypatch.setattr(batcher, "BATCH_INTERVAL_SECONDS", 0.2)
     with TestClient(app) as c:
         creds = base64.b64encode(
@@ -28,6 +29,7 @@ def client(monkeypatch, tmp_path):
         c.headers["X-Token"] = token
         yield c, fake
         c.post("/lumi/auth/logout")
+    fake.kill_all()
 
 
 def wait_until(predicate, timeout=60):
@@ -66,7 +68,8 @@ def test_games_run_on_q50_through_lumi(client):
 
     result = play(c, 5, 6)
     assert sum(result.values()) == config.SHOTS
-    assert any("run --device q50 --pairs '[[5, 6]]'" in s for s in fake.scripts)
+    assert any(" serve --device q50 " in s for s in fake.scripts)
+    assert c.get("/lumi/auth/status").json()["workers"]["q50"]["jobs"]
 
     leaderboard = c.get("/leaderboard").json()
     assert any(entry["q1"] == "5" and entry["q2"] == "6" for entry in leaderboard)
